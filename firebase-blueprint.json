@@ -1,0 +1,215 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated teacher or student private profile stored under owner UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "fullName": { "type": "string", "description": "Display name of the teacher or student" },
+        "role": { "type": "string", "enum": ["TEACHER", "STUDENT"], "description": "Account role" },
+        "section": { "type": "string", "description": "Assigned class or section" },
+        "studentNumber": { "type": "string", "description": "Student ID or teacher employee code" },
+        "email": { "type": "string", "description": "Account email address" },
+        "photoUri": { "type": "string", "description": "Optional compressed avatar data URI or path" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "fullName", "role", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Teacher or student membership record in the shared Pro-Track school workspace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Member Firebase Auth UID" },
+        "workspaceId": { "type": "string", "description": "Shared school workspace ID" },
+        "role": { "type": "string", "enum": ["TEACHER", "STUDENT"], "description": "Workspace role" },
+        "fullName": { "type": "string", "description": "Display name" },
+        "section": { "type": "string", "description": "Class or advisory section" },
+        "studentCode": { "type": "string", "description": "Student ID or teacher code" },
+        "photoUri": { "type": "string", "description": "Optional avatar data URI" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "workspaceId", "role", "fullName", "section", "studentCode", "createdAt", "updatedAt"]
+    },
+    "ClassSection": {
+      "title": "ClassSection",
+      "description": "TLE class section managed by the teacher in the shared workspace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Creator teacher Firebase Auth UID" },
+        "workspaceId": { "type": "string", "description": "Shared school workspace ID" },
+        "name": { "type": "string", "description": "Class section name such as Grade 11 - TechPro" },
+        "tleFocus": { "type": "string", "description": "Primary TLE area" },
+        "studentCount": { "type": "integer", "description": "Number of students in class" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "workspaceId", "name", "tleFocus", "studentCount", "createdAt", "updatedAt"]
+    },
+    "StudentRecord": {
+      "title": "StudentRecord",
+      "description": "Student enrollment and progress record visible to teachers in the shared workspace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Student Firebase Auth UID" },
+        "workspaceId": { "type": "string", "description": "Shared school workspace ID" },
+        "fullName": { "type": "string", "description": "Student full name" },
+        "section": { "type": "string", "description": "Class section name" },
+        "studentCode": { "type": "string", "description": "Student ID code" },
+        "progressPercent": { "type": "integer", "description": "Progress percentage 0..100" },
+        "completedCount": { "type": "integer", "description": "Completed tasks count" },
+        "totalTasksCount": { "type": "integer", "description": "Total assigned tasks count" },
+        "photoUri": { "type": "string", "description": "Optional avatar data URI" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "workspaceId", "fullName", "section", "studentCode", "progressPercent", "completedCount", "totalTasksCount", "createdAt", "updatedAt"]
+    },
+    "PerformanceTask": {
+      "title": "PerformanceTask",
+      "description": "TLE performance task created by teacher and synced to all students in the workspace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Author teacher Firebase Auth UID" },
+        "workspaceId": { "type": "string", "description": "Shared school workspace ID" },
+        "tleArea": { "type": "string", "description": "Cookery, ICT, Carpentry, Housekeeping, Food Services, or custom area" },
+        "title": { "type": "string", "description": "Task title" },
+        "instructions": { "type": "string", "description": "Task instructions" },
+        "section": { "type": "string", "description": "Target class section" },
+        "deadlineText": { "type": "string", "description": "Readable deadline string" },
+        "deadlineMillis": { "type": "integer", "description": "Deadline epoch millis" },
+        "status": { "type": "string", "enum": ["ASSIGNED", "PENDING", "SUBMITTED", "NEEDS_REVISION", "COMPLETED"], "description": "Task workflow status" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "workspaceId", "tleArea", "title", "instructions", "section", "deadlineText", "deadlineMillis", "status", "createdAt", "updatedAt"]
+    },
+    "TaskSubmission": {
+      "title": "TaskSubmission",
+      "description": "Student evidence submission and teacher rubric evaluation synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Submitting student Firebase Auth UID" },
+        "workspaceId": { "type": "string", "description": "Shared school workspace ID" },
+        "studentUid": { "type": "string", "description": "Submitting student Firebase Auth UID" },
+        "taskId": { "type": "string", "description": "Referenced PerformanceTask ID" },
+        "taskTitle": { "type": "string", "description": "Task title snapshot" },
+        "studentName": { "type": "string", "description": "Submitting student name" },
+        "section": { "type": "string", "description": "Class section" },
+        "caption": { "type": "string", "description": "Evidence description" },
+        "photoUri": { "type": "string", "description": "Compressed evidence image data URI or sample photo reference" },
+        "submittedAtText": { "type": "string", "description": "Submission timestamp label (includes Late when past deadline)" },
+        "status": { "type": "string", "enum": ["PENDING_REVIEW", "APPROVED", "REJECTED"], "description": "Evaluation state" },
+        "creativityScore": { "type": "integer", "description": "0..25" },
+        "presentationScore": { "type": "integer", "description": "0..25" },
+        "timelinessScore": { "type": "integer", "description": "0..25" },
+        "qualityScore": { "type": "integer", "description": "0..25" },
+        "totalScore": { "type": "integer", "description": "0..100" },
+        "feedback": { "type": "string", "description": "Teacher feedback comment" },
+        "rating": { "type": "integer", "description": "Star rating 0..5" },
+        "teacherUid": { "type": "string", "description": "Evaluating teacher UID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "workspaceId", "studentUid", "taskId", "taskTitle", "studentName", "section", "submittedAtText", "status", "creativityScore", "presentationScore", "timelinessScore", "qualityScore", "totalScore", "rating", "createdAt", "updatedAt"]
+    },
+    "TaskReminder": {
+      "title": "TaskReminder",
+      "description": "Deadline alert and feedback notification item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Creator Firebase Auth UID" },
+        "workspaceId": { "type": "string", "description": "Shared school workspace ID" },
+        "targetUid": { "type": "string", "description": "Optional target student UID" },
+        "taskId": { "type": "string", "description": "Referenced PerformanceTask ID" },
+        "title": { "type": "string", "description": "Alert headline" },
+        "message": { "type": "string", "description": "Alert details" },
+        "badgeLabel": { "type": "string", "description": "1h, 30m, 10m, or New" },
+        "reminderType": { "type": "string", "enum": ["ONE_HOUR", "THIRTY_MIN", "TEN_MIN", "FEEDBACK"], "description": "Reminder category" },
+        "acknowledged": { "type": "boolean", "description": "Whether notification has been viewed" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "workspaceId", "taskId", "title", "message", "badgeLabel", "reminderType", "acknowledged", "createdAt", "updatedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Direct message between Teacher and Student synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Sender Firebase Auth UID" },
+        "workspaceId": { "type": "string", "description": "Shared school workspace ID" },
+        "conversationId": { "type": "string", "description": "Deterministic teacher-student thread key" },
+        "teacherId": { "type": "string", "description": "Teacher ID" },
+        "teacherName": { "type": "string", "description": "Teacher display name" },
+        "studentId": { "type": "string", "description": "Student ID" },
+        "studentUid": { "type": "string", "description": "Student Firebase Auth UID" },
+        "studentName": { "type": "string", "description": "Student display name" },
+        "section": { "type": "string", "description": "Class section" },
+        "senderRole": { "type": "string", "enum": ["TEACHER", "STUDENT"], "description": "Sender role" },
+        "senderName": { "type": "string", "description": "Sender display name" },
+        "messageText": { "type": "string", "description": "Message body" },
+        "sentAtMillis": { "type": "integer", "description": "Epoch millis" },
+        "sentAtText": { "type": "string", "description": "Formatted display time" },
+        "readByReceiver": { "type": "boolean", "description": "Whether receiver has read message" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "workspaceId", "conversationId", "teacherId", "teacherName", "studentId", "studentName", "section", "senderRole", "senderName", "messageText", "sentAtMillis", "sentAtText", "readByReceiver", "createdAt", "updatedAt"]
+    },
+    "TeacherAuthConfig": {
+      "title": "TeacherAuthConfig",
+      "description": "Stores the sole authorized teacher Gmail address for the school workspace.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "description": "Shared school workspace ID" },
+        "authorizedEmail": { "type": "string", "description": "Lowercase authorized teacher Gmail address" },
+        "updatedByUid": { "type": "string", "description": "UID of the authorized teacher who last updated the email" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["workspaceId", "authorizedEmail", "updatedByUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile PII isolated under owner UID."
+    },
+    "/workspaces/{workspaceId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Verified teachers and students in the shared school workspace."
+    },
+    "/workspaces/{workspaceId}/classes/{classId}": {
+      "schema": { "$ref": "#/entities/ClassSection" },
+      "description": "Class sections managed by teachers in the workspace."
+    },
+    "/workspaces/{workspaceId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentRecord" },
+      "description": "Student roster and progress records monitored by teachers."
+    },
+    "/workspaces/{workspaceId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/PerformanceTask" },
+      "description": "TLE performance tasks published to the workspace."
+    },
+    "/workspaces/{workspaceId}/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/TaskSubmission" },
+      "description": "Student evidence submissions and teacher evaluations."
+    },
+    "/workspaces/{workspaceId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/TaskReminder" },
+      "description": "Workspace deadline reminders and teacher feedback alerts."
+    },
+    "/workspaces/{workspaceId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Teacher-student direct messages across devices."
+    },
+    "/workspaces/{workspaceId}/config/{docId}": {
+      "schema": { "$ref": "#/entities/TeacherAuthConfig" },
+      "description": "Workspace teacher authorization configuration restricting Teacher role access."
+    }
+  }
+}

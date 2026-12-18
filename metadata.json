@@ -1,0 +1,6 @@
+{
+  "name": "Pro-Track",
+  "description": "TLE Performance Task Monitoring and Management Application with offline and online support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

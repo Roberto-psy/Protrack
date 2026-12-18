@@ -1,0 +1,345 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+    function isWorkspaceMember(workspaceId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+    }
+    function isWorkspaceTeacher(workspaceId) {
+      return isWorkspaceMember(workspaceId) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.role == 'TEACHER';
+    }
+    function isBootstrapTeacherEmail() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email.lower() == 'lumilisroberto@gmail.com';
+    }
+    function hasTeacherConfig(workspaceId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId)/config/teacher_auth);
+    }
+    function isAuthorizedTeacherEmail(workspaceId) {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email_verified == true && (
+          hasTeacherConfig(workspaceId)
+            ? request.auth.token.email.lower() ==
+              get(/databases/$(database)/documents/workspaces/$(workspaceId)/config/teacher_auth).data.authorizedEmail.lower()
+            : isBootstrapTeacherEmail()
+        );
+    }
+    function isValidTeacherAuthConfig(data, workspaceId) {
+      return data.workspaceId == workspaceId &&
+        data.authorizedEmail is string &&
+        data.authorizedEmail.size() >= 3 &&
+        data.authorizedEmail.size() <= 120 &&
+        data.updatedByUid is string &&
+        data.updatedByUid == request.auth.uid &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80 &&
+        data.role in ['TEACHER', 'STUDENT'] &&
+        (!('section' in data) || (data.section is string && data.section.size() <= 60)) &&
+        (!('studentNumber' in data) || (data.studentNumber is string && data.studentNumber.size() <= 30)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        (!('photoUri' in data) || (data.photoUri is string && data.photoUri.size() <= 150000)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkspaceMember(data, memberUid, workspaceId) {
+      return data.userId == memberUid &&
+        data.workspaceId == workspaceId &&
+        data.role in ['TEACHER', 'STUDENT'] &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80 &&
+        data.section is string && data.section.size() >= 1 && data.section.size() <= 60 &&
+        data.studentCode is string && data.studentCode.size() <= 30 &&
+        (!('photoUri' in data) || (data.photoUri is string && data.photoUri.size() <= 150000)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidClassSection(data, workspaceId) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.workspaceId == workspaceId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.tleFocus is string && data.tleFocus.size() >= 1 && data.tleFocus.size() <= 40 &&
+        data.studentCount is int && data.studentCount >= 0 && data.studentCount <= 500 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudentRecord(data, workspaceId) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.workspaceId == workspaceId &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80 &&
+        data.section is string && data.section.size() >= 1 && data.section.size() <= 60 &&
+        data.studentCode is string && data.studentCode.size() <= 30 &&
+        data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 500 &&
+        data.totalTasksCount is int && data.totalTasksCount >= 0 && data.totalTasksCount <= 500 &&
+        (!('photoUri' in data) || (data.photoUri is string && data.photoUri.size() <= 150000)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPerformanceTask(data, workspaceId) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.workspaceId == workspaceId &&
+        data.tleArea is string && data.tleArea.size() >= 1 && data.tleArea.size() <= 40 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.instructions is string && data.instructions.size() >= 1 && data.instructions.size() <= 1000 &&
+        data.section is string && data.section.size() >= 1 && data.section.size() <= 60 &&
+        data.deadlineText is string && data.deadlineText.size() >= 1 && data.deadlineText.size() <= 40 &&
+        data.deadlineMillis is int && data.deadlineMillis >= 0 &&
+        data.status in ['ASSIGNED', 'PENDING', 'SUBMITTED', 'NEEDS_REVISION', 'COMPLETED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTaskSubmission(data, workspaceId) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.workspaceId == workspaceId &&
+        data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+        isValidId(data.taskId) &&
+        data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 120 &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+        data.section is string && data.section.size() >= 1 && data.section.size() <= 60 &&
+        (!('caption' in data) || (data.caption is string && data.caption.size() <= 500)) &&
+        (!('photoUri' in data) || (data.photoUri is string && data.photoUri.size() <= 150000)) &&
+        data.submittedAtText is string && data.submittedAtText.size() >= 1 && data.submittedAtText.size() <= 50 &&
+        data.status in ['PENDING_REVIEW', 'APPROVED', 'REJECTED'] &&
+        data.creativityScore is int && data.creativityScore >= 0 && data.creativityScore <= 25 &&
+        data.presentationScore is int && data.presentationScore >= 0 && data.presentationScore <= 25 &&
+        data.timelinessScore is int && data.timelinessScore >= 0 && data.timelinessScore <= 25 &&
+        data.qualityScore is int && data.qualityScore >= 0 && data.qualityScore <= 25 &&
+        data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 100 &&
+        (!('feedback' in data) || (data.feedback is string && data.feedback.size() <= 500)) &&
+        data.rating is int && data.rating >= 0 && data.rating <= 5 &&
+        (!('teacherUid' in data) || (data.teacherUid is string && data.teacherUid.size() <= 128)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTaskReminder(data, workspaceId) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.workspaceId == workspaceId &&
+        (!('targetUid' in data) || (data.targetUid is string && data.targetUid.size() <= 128)) &&
+        isValidId(data.taskId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 300 &&
+        data.badgeLabel is string && data.badgeLabel.size() >= 1 && data.badgeLabel.size() <= 10 &&
+        data.reminderType in ['ONE_HOUR', 'THIRTY_MIN', 'TEN_MIN', 'FEEDBACK'] &&
+        data.acknowledged is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDirectMessage(data, workspaceId) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.workspaceId == workspaceId &&
+        data.conversationId is string && data.conversationId.size() >= 1 && data.conversationId.size() <= 128 &&
+        data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 64 &&
+        data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80 &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+        (!('studentUid' in data) || (data.studentUid is string && data.studentUid.size() <= 128)) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+        data.section is string && data.section.size() >= 1 && data.section.size() <= 60 &&
+        data.senderRole in ['TEACHER', 'STUDENT'] &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+        data.messageText is string && data.messageText.size() >= 1 && data.messageText.size() <= 1000 &&
+        data.sentAtMillis is int && data.sentAtMillis >= 0 &&
+        data.sentAtText is string && data.sentAtText.size() >= 1 && data.sentAtText.size() <= 50 &&
+        data.readByReceiver is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // Strictly isolated private PII profile per user
+    match /users/{userId} {
+      match /profile/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+          incoming().keys().hasAll(['userId', 'fullName', 'role', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'fullName', 'role', 'section', 'studentNumber', 'email', 'photoUri', 'createdAt', 'updatedAt']) &&
+          isValidUserProfile(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(docId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidUserProfile(incoming(), userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'section', 'studentNumber', 'email', 'photoUri', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+    }
+
+    // Shared school workspace for real-time Teacher <-> Student cross-device sync
+    match /workspaces/{workspaceId} {
+      match /config/{docId} {
+        allow get: if isAuthorizedTeacherEmail(workspaceId) && isValidId(docId) && docId == 'teacher_auth';
+        allow list: if false;
+        allow create: if isAuthorizedTeacherEmail(workspaceId) && isValidId(workspaceId) && docId == 'teacher_auth' &&
+          incoming().keys().hasAll(['workspaceId', 'authorizedEmail', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['workspaceId', 'authorizedEmail', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+          isValidTeacherAuthConfig(incoming(), workspaceId);
+        allow update: if isAuthorizedTeacherEmail(workspaceId) && isValidId(workspaceId) && docId == 'teacher_auth' &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTeacherAuthConfig(incoming(), workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['authorizedEmail', 'updatedByUid', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /members/{memberUid} {
+        allow get: if isSignedIn() && isValidId(memberUid) && (isOwner(memberUid) || isWorkspaceMember(workspaceId));
+        allow list: if isSignedIn() && existing().workspaceId == workspaceId;
+        allow create: if isOwner(memberUid) && isValidId(workspaceId) && isValidId(memberUid) &&
+          (incoming().role == 'STUDENT' || isAuthorizedTeacherEmail(workspaceId)) &&
+          incoming().keys().hasAll(['userId', 'workspaceId', 'role', 'fullName', 'section', 'studentCode', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'workspaceId', 'role', 'fullName', 'section', 'studentCode', 'photoUri', 'createdAt', 'updatedAt']) &&
+          isValidWorkspaceMember(incoming(), memberUid, workspaceId);
+        allow update: if isOwner(memberUid) && isValidId(workspaceId) && isValidId(memberUid) &&
+          (incoming().role == 'STUDENT' || isAuthorizedTeacherEmail(workspaceId)) &&
+          incoming().userId == existing().userId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidWorkspaceMember(incoming(), memberUid, workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'fullName', 'section', 'studentCode', 'photoUri', 'updatedAt']);
+        allow delete: if isOwner(memberUid) && isValidId(memberUid);
+      }
+
+      match /classes/{classId} {
+        allow get: if isWorkspaceMember(workspaceId) && isValidId(classId);
+        allow list: if isSignedIn() && existing().workspaceId == workspaceId;
+        allow create: if isWorkspaceTeacher(workspaceId) && isValidId(classId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'workspaceId', 'name', 'tleFocus', 'studentCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'workspaceId', 'name', 'tleFocus', 'studentCount', 'createdAt', 'updatedAt']) &&
+          isValidClassSection(incoming(), workspaceId);
+        allow update: if isWorkspaceTeacher(workspaceId) && isValidId(classId) &&
+          incoming().userId == existing().userId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidClassSection(incoming(), workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'tleFocus', 'studentCount', 'updatedAt']);
+        allow delete: if isWorkspaceTeacher(workspaceId) && isValidId(classId);
+      }
+
+      match /students/{studentId} {
+        allow get: if isWorkspaceMember(workspaceId) && isValidId(studentId);
+        allow list: if isSignedIn() && existing().workspaceId == workspaceId;
+        allow create: if isWorkspaceMember(workspaceId) && isValidId(studentId) &&
+          (incoming().userId == request.auth.uid || isWorkspaceTeacher(workspaceId)) &&
+          incoming().keys().hasAll(['userId', 'workspaceId', 'fullName', 'section', 'studentCode', 'progressPercent', 'completedCount', 'totalTasksCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'workspaceId', 'fullName', 'section', 'studentCode', 'progressPercent', 'completedCount', 'totalTasksCount', 'photoUri', 'createdAt', 'updatedAt']) &&
+          isValidStudentRecord(incoming(), workspaceId);
+        allow update: if isWorkspaceMember(workspaceId) && isValidId(studentId) &&
+          incoming().userId == existing().userId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidStudentRecord(incoming(), workspaceId) && (
+            (isOwner(existing().userId) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'section', 'studentCode', 'photoUri', 'progressPercent', 'completedCount', 'totalTasksCount', 'updatedAt'])) ||
+            (isWorkspaceTeacher(workspaceId) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'section', 'progressPercent', 'completedCount', 'totalTasksCount', 'updatedAt']))
+          );
+        allow delete: if isValidId(studentId) && (isOwner(existing().userId) || isWorkspaceTeacher(workspaceId));
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isWorkspaceMember(workspaceId) && isValidId(taskId);
+        allow list: if isSignedIn() && existing().workspaceId == workspaceId;
+        allow create: if isWorkspaceTeacher(workspaceId) && isValidId(taskId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'workspaceId', 'tleArea', 'title', 'instructions', 'section', 'deadlineText', 'deadlineMillis', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'workspaceId', 'tleArea', 'title', 'instructions', 'section', 'deadlineText', 'deadlineMillis', 'status', 'createdAt', 'updatedAt']) &&
+          isValidPerformanceTask(incoming(), workspaceId);
+        allow update: if isWorkspaceTeacher(workspaceId) && isValidId(taskId) &&
+          incoming().userId == existing().userId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidPerformanceTask(incoming(), workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['tleArea', 'title', 'instructions', 'section', 'deadlineText', 'deadlineMillis', 'status', 'updatedAt']);
+        allow delete: if isWorkspaceTeacher(workspaceId) && isValidId(taskId);
+      }
+
+      match /submissions/{submissionId} {
+        allow get: if isSignedIn() && isValidId(submissionId) &&
+          (existing().studentUid == request.auth.uid || isWorkspaceTeacher(workspaceId));
+        allow list: if isSignedIn() &&
+          (existing().studentUid == request.auth.uid || existing().workspaceId == workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && isValidId(submissionId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().studentUid == request.auth.uid &&
+          incoming().status == 'PENDING_REVIEW' &&
+          incoming().keys().hasAll(['userId', 'workspaceId', 'studentUid', 'taskId', 'taskTitle', 'studentName', 'section', 'submittedAtText', 'status', 'creativityScore', 'presentationScore', 'timelinessScore', 'qualityScore', 'totalScore', 'rating', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'workspaceId', 'studentUid', 'taskId', 'taskTitle', 'studentName', 'section', 'caption', 'photoUri', 'submittedAtText', 'status', 'creativityScore', 'presentationScore', 'timelinessScore', 'qualityScore', 'totalScore', 'feedback', 'rating', 'teacherUid', 'createdAt', 'updatedAt']) &&
+          isValidTaskSubmission(incoming(), workspaceId);
+        allow update: if isWorkspaceMember(workspaceId) && isValidId(submissionId) &&
+          incoming().userId == existing().userId &&
+          incoming().studentUid == existing().studentUid &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().taskId == existing().taskId &&
+          isValidTaskSubmission(incoming(), workspaceId) && (
+            (isOwner(existing().studentUid) && existing().status != 'APPROVED' && incoming().status == 'PENDING_REVIEW' && incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'section', 'caption', 'photoUri', 'submittedAtText', 'status', 'timelinessScore', 'totalScore', 'updatedAt'])) ||
+            (isWorkspaceTeacher(workspaceId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'creativityScore', 'presentationScore', 'timelinessScore', 'qualityScore', 'totalScore', 'feedback', 'rating', 'teacherUid', 'updatedAt']))
+          );
+        allow delete: if isValidId(submissionId) && (isOwner(existing().studentUid) || isWorkspaceTeacher(workspaceId));
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isWorkspaceMember(workspaceId) && isValidId(notificationId);
+        allow list: if isSignedIn() && existing().workspaceId == workspaceId;
+        allow create: if isWorkspaceMember(workspaceId) && isValidId(notificationId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'workspaceId', 'taskId', 'title', 'message', 'badgeLabel', 'reminderType', 'acknowledged', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'workspaceId', 'targetUid', 'taskId', 'title', 'message', 'badgeLabel', 'reminderType', 'acknowledged', 'createdAt', 'updatedAt']) &&
+          isValidTaskReminder(incoming(), workspaceId);
+        allow update: if isWorkspaceMember(workspaceId) && isValidId(notificationId) &&
+          incoming().userId == existing().userId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTaskReminder(incoming(), workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'badgeLabel', 'reminderType', 'acknowledged', 'updatedAt']);
+        allow delete: if isValidId(notificationId) && (isOwner(existing().userId) || isWorkspaceTeacher(workspaceId));
+      }
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(messageId) &&
+          (existing().userId == request.auth.uid || existing().studentUid == request.auth.uid || isWorkspaceTeacher(workspaceId));
+        allow list: if isSignedIn() &&
+          (existing().studentUid == request.auth.uid || existing().workspaceId == workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && isValidId(messageId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'workspaceId', 'conversationId', 'teacherId', 'teacherName', 'studentId', 'studentName', 'section', 'senderRole', 'senderName', 'messageText', 'sentAtMillis', 'sentAtText', 'readByReceiver', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'workspaceId', 'conversationId', 'teacherId', 'teacherName', 'studentId', 'studentUid', 'studentName', 'section', 'senderRole', 'senderName', 'messageText', 'sentAtMillis', 'sentAtText', 'readByReceiver', 'createdAt', 'updatedAt']) &&
+          isValidDirectMessage(incoming(), workspaceId);
+        allow update: if isWorkspaceMember(workspaceId) && isValidId(messageId) &&
+          incoming().userId == existing().userId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidDirectMessage(incoming(), workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['readByReceiver', 'updatedAt']);
+        allow delete: if isOwner(existing().userId) && isValidId(messageId);
+      }
+    }
+  }
+}
